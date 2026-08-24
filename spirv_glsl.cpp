@@ -20189,6 +20189,32 @@ void CompilerGLSL::emit_block_chain_cleanup(SPIRBlock &block)
 		get<SPIRVariable>(var_id).loop_variable_enable = false;
 }
 
+void CompilerGLSL::statement_inner(ArrayRef<const StringView> strs)
+{
+	if (redirect_statement)
+	{
+		StringStream<> stream;
+		for (const StringView &str : strs)
+			stream << str;
+		redirect_statement->push_back(stream.str());
+		statement_count++;
+	}
+	else
+	{
+		for (uint32_t i = 0; i < indent; i++)
+			buffer << "    ";
+		for (const StringView &str : strs)
+			buffer << str;
+		buffer << '\n';
+		statement_count++;
+	}
+}
+
+void CompilerGLSL::statement(const char *str)
+{
+	statement<const char *&>(str);
+}
+
 void CompilerGLSL::begin_scope()
 {
 	statement("{");

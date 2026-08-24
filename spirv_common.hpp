@@ -28,6 +28,14 @@
 #define SPV_ENABLE_UTILITY_CODE
 #endif
 
+#if defined(_MSCVER)
+#define SPIRV_CROSS_ALWAYS_INLINE __forceinline
+#elif defined(__GNUC__)
+#define SPIRV_CROSS_ALWAYS_INLINE __attribute__((always_inline))
+#else
+#define SPIRV_CROSS_ALWAYS_INLINE
+#endif
+
 // Pragmatic hack to avoid symbol conflicts when including both hpp11 and hpp headers in same translation unit.
 // This is an unfortunate SPIRV-Headers issue that we cannot easily deal with ourselves.
 #ifdef SPIRV_CROSS_SPV_HEADER_NAMESPACE_OVERRIDE
@@ -62,6 +70,42 @@ namespace SPIRV_CROSS_NAMESPACE
 {
 namespace inner
 {
+// Allows stringifying parameter packs to on-stack storage with minimal copying
+template <typename T>
+struct StringifierImpl
+{
+	static_assert(!std::is_floating_point<T>::value, "No FP stringification allowed");
+	static std::string stringify(T v) { return std::to_string(v); }
+};
+template <>
+struct StringifierImpl<std::string>
+{
+	static const std::string &stringify(const std::string &str) { return str; }
+};
+template <>
+struct StringifierImpl<StringView>
+{
+	static StringView stringify(StringView str) { return str; }
+};
+template <>
+struct StringifierImpl<const char *>
+{
+	static StringView stringify(const char *str) { return StringView(str, strlen(str)); }
+};
+template <size_t N>
+struct StringifierImpl<char[N]>
+{
+	static StringView stringify(const char *str) { return StringView(str, strlen(str)); }
+};
+template <>
+struct StringifierImpl<char>
+{
+	static StringView stringify(const char &c) { return StringView(&c, 1); }
+};
+
+template <typename T>
+using Stringifier = inner::StringifierImpl<typename std::remove_cv<typename std::remove_reference<T>::type>::type>;
+
 template <typename T>
 void join_helper(StringStream<> &stream, T &&t)
 {

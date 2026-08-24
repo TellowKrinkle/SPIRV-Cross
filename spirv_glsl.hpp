@@ -525,23 +525,18 @@ protected:
 
 	StringStream<> buffer;
 
-	template <typename T>
-	inline void statement_inner(T &&t)
-	{
-		buffer << std::forward<T>(t);
-		statement_count++;
-	}
+	void statement_inner(ArrayRef<const StringView> strs);
+	void statement(const char *str);
 
-	template <typename T, typename... Ts>
-	inline void statement_inner(T &&t, Ts &&... ts)
+	template <typename... Ts>
+	inline void statement_inner(const Ts &...ts)
 	{
-		buffer << std::forward<T>(t);
-		statement_count++;
-		statement_inner(std::forward<Ts>(ts)...);
+		StringView views[sizeof...(Ts)] = { ts... };
+		statement_inner(ArrayRef<const StringView>(views));
 	}
 
 	template <typename... Ts>
-	inline void statement(Ts &&... ts)
+	SPIRV_CROSS_ALWAYS_INLINE inline void statement(Ts &&...ts)
 	{
 		if (is_forcing_recompilation())
 		{
@@ -551,22 +546,11 @@ protected:
 			return;
 		}
 
-		if (redirect_statement)
-		{
-			redirect_statement->push_back(join(std::forward<Ts>(ts)...));
-			statement_count++;
-		}
-		else
-		{
-			for (uint32_t i = 0; i < indent; i++)
-				buffer << "    ";
-			statement_inner(std::forward<Ts>(ts)...);
-			buffer << '\n';
-		}
+		statement_inner(inner::Stringifier<Ts>::stringify(ts)...);
 	}
 
 	template <typename... Ts>
-	inline void statement_no_indent(Ts &&... ts)
+	SPIRV_CROSS_ALWAYS_INLINE inline void statement_no_indent(Ts &&...ts)
 	{
 		auto old_indent = indent;
 		indent = 0;
