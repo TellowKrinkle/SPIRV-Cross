@@ -621,6 +621,41 @@ protected:
 	unsigned start_object_count;
 };
 
+// Unowned reference to an array of elements
+template <typename T>
+class ArrayRef
+{
+	T *ptr;
+	size_t buffer_size;
+
+public:
+	constexpr T *begin() const
+	{
+		return ptr;
+	}
+	constexpr T *end() const
+	{
+		return ptr + buffer_size;
+	}
+	constexpr T *data() const
+	{
+		return ptr;
+	}
+	constexpr size_t size() const
+	{
+		return buffer_size;
+	}
+
+	constexpr ArrayRef(T *ptr_, size_t size_): ptr(ptr_), buffer_size(size_) {}
+	constexpr ArrayRef(): ArrayRef(nullptr, 0) {}
+	template <size_t N> ArrayRef(T (&arr)[N]): ArrayRef(arr, N) {}
+	ArrayRef(VectorView<typename std::remove_const<T>::type> &vec): ArrayRef(vec.data(), vec.size()) {}
+	ArrayRef(const VectorView<typename std::remove_const<T>::type> &vec): ArrayRef(vec.data(), vec.size()) {}
+	ArrayRef(const std::string &str): ArrayRef(str.data(), str.size()) {}
+};
+
+using StringView = ArrayRef<const char>;
+
 template <size_t StackSize = 4096, size_t BlockSize = 4096>
 class StringStream
 {
@@ -662,6 +697,12 @@ public:
 	}
 
 	StringStream &operator<<(const std::string &s)
+	{
+		append(s.data(), s.size());
+		return *this;
+	}
+
+	StringStream &operator<<(StringView s)
 	{
 		append(s.data(), s.size());
 		return *this;
