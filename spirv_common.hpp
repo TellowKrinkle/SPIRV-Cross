@@ -30,10 +30,13 @@
 
 #if defined(_MSCVER)
 #define SPIRV_CROSS_ALWAYS_INLINE __forceinline
+#define SPIRV_CROSS_NOINLINE __noinline
 #elif defined(__GNUC__)
 #define SPIRV_CROSS_ALWAYS_INLINE __attribute__((always_inline))
+#define SPIRV_CROSS_NOINLINE __attribute__((noinline))
 #else
 #define SPIRV_CROSS_ALWAYS_INLINE
+#define SPIRV_CROSS_NOINLINE
 #endif
 
 // Pragmatic hack to avoid symbol conflicts when including both hpp11 and hpp headers in same translation unit.
@@ -106,7 +109,18 @@ struct StringifierImpl<char>
 template <typename T>
 using Stringifier = inner::StringifierImpl<typename std::remove_cv<typename std::remove_reference<T>::type>::type>;
 
-inline std::string join_helper(ArrayRef<const StringView> strs)
+template <typename T> struct JoinCallConventionOptimizerImpl          { using type = T; };
+template <size_t N>   struct JoinCallConventionOptimizerImpl<char[N]> { using type = const char *; };
+template <> struct JoinCallConventionOptimizerImpl<std::string>       { using type = const std::string&; };
+template <> struct JoinCallConventionOptimizerImpl<spv::Capability>   { using type = uint32_t; };
+template <> struct JoinCallConventionOptimizerImpl<spv::RayFlagsMask> { using type = uint32_t; };
+
+// Force a better calling convention (w/ better template deduplication) on stringify/join
+template <typename T>
+using JoinCallConventionOptimizer = typename JoinCallConventionOptimizerImpl<
+    typename std::remove_cv<typename std::remove_reference<T>::type>::type>::type;
+
+SPIRV_CROSS_NOINLINE inline std::string join_helper(ArrayRef<const StringView> strs)
 {
 	StringStream<> stream;
 	for (const StringView &str : strs)
@@ -115,10 +129,16 @@ inline std::string join_helper(ArrayRef<const StringView> strs)
 }
 
 template <typename... Ts>
-std::string join_helper(const Ts &...ts)
+SPIRV_CROSS_ALWAYS_INLINE std::string join_helper2(const Ts &...ts)
 {
 	StringView views[sizeof...(Ts)] = { ts... };
 	return join_helper(ArrayRef<const StringView>(views));
+}
+
+template <typename... Ts>
+SPIRV_CROSS_NOINLINE std::string join_helper(Ts... ts)
+{
+	return join_helper2(Stringifier<Ts>::stringify(ts)...);
 }
 } // namespace inner
 
@@ -245,7 +265,7 @@ private:
 template <typename... Ts>
 SPIRV_CROSS_ALWAYS_INLINE std::string join(Ts &&...ts)
 {
-	return inner::join_helper(inner::Stringifier<Ts>::stringify(ts)...);
+	return inner::join_helper<inner::JoinCallConventionOptimizer<Ts>...>(ts...);
 }
 
 inline std::string merge(const SmallVector<std::string> &list, const char *between = ", ")
@@ -468,6 +488,8 @@ public:
 private:
 	uint32_t id = 0;
 };
+
+template <Types T> struct inner::JoinCallConventionOptimizerImpl<TypedID<T>> { using type = uint32_t; };
 
 template <Types type>
 class TypedID

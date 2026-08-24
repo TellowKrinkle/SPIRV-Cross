@@ -35,6 +35,8 @@ namespace SPIRV_CROSS_NAMESPACE
 using namespace SPIRV_CROSS_SPV_HEADER_NAMESPACE;
 struct GlslConstantNameMapping;
 
+template <> struct inner::JoinCallConventionOptimizerImpl<GLSLstd450> { using type = uint32_t; };
+
 enum PlsFormat
 {
 	PlsNone = 0,
@@ -526,17 +528,16 @@ protected:
 	StringStream<> buffer;
 
 	void statement_inner(ArrayRef<const StringView> strs);
-	void statement(const char *str);
 
 	template <typename... Ts>
-	inline void statement_inner(const Ts &...ts)
+	SPIRV_CROSS_ALWAYS_INLINE inline void statement_inner2(const Ts &...ts)
 	{
 		StringView views[sizeof...(Ts)] = { ts... };
 		statement_inner(ArrayRef<const StringView>(views));
 	}
 
 	template <typename... Ts>
-	SPIRV_CROSS_ALWAYS_INLINE inline void statement(Ts &&...ts)
+	SPIRV_CROSS_NOINLINE inline void statement_inner(Ts... ts)
 	{
 		if (is_forcing_recompilation())
 		{
@@ -546,7 +547,13 @@ protected:
 			return;
 		}
 
-		statement_inner(inner::Stringifier<Ts>::stringify(ts)...);
+		statement_inner2(inner::Stringifier<Ts>::stringify(ts)...);
+	}
+
+	template <typename... Ts>
+	SPIRV_CROSS_ALWAYS_INLINE inline void statement(Ts &&...ts)
+	{
+		statement_inner<inner::JoinCallConventionOptimizer<Ts>...>(ts...);
 	}
 
 	template <typename... Ts>
@@ -554,7 +561,7 @@ protected:
 	{
 		auto old_indent = indent;
 		indent = 0;
-		statement(std::forward<Ts>(ts)...);
+		statement_inner<inner::JoinCallConventionOptimizer<Ts>...>(ts...);
 		indent = old_indent;
 	}
 

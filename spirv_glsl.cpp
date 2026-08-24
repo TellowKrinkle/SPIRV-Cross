@@ -20203,13 +20203,8 @@ void CompilerGLSL::statement_inner(ArrayRef<const StringView> strs)
 		for (const StringView &str : strs)
 			buffer << str;
 		buffer << '\n';
-		statement_count++;
+		statement_count += strs.size();
 	}
-}
-
-void CompilerGLSL::statement(const char *str)
-{
-	statement<const char *&>(str);
 }
 
 void CompilerGLSL::begin_scope()
