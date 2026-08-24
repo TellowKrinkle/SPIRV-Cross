@@ -20193,10 +20193,7 @@ void CompilerGLSL::statement_inner(ArrayRef<const StringView> strs)
 {
 	if (redirect_statement)
 	{
-		StringStream<> stream;
-		for (const StringView &str : strs)
-			stream << str;
-		redirect_statement->push_back(stream.str());
+		redirect_statement->push_back(inner::join_helper(strs));
 		statement_count++;
 	}
 	else

@@ -106,17 +106,19 @@ struct StringifierImpl<char>
 template <typename T>
 using Stringifier = inner::StringifierImpl<typename std::remove_cv<typename std::remove_reference<T>::type>::type>;
 
-template <typename T>
-void join_helper(StringStream<> &stream, T &&t)
+inline std::string join_helper(ArrayRef<const StringView> strs)
 {
-	stream << std::forward<T>(t);
+	StringStream<> stream;
+	for (const StringView &str : strs)
+		stream << str;
+	return stream.str();
 }
 
-template <typename T, typename... Ts>
-void join_helper(StringStream<> &stream, T &&t, Ts &&... ts)
+template <typename... Ts>
+std::string join_helper(const Ts &...ts)
 {
-	stream << std::forward<T>(t);
-	join_helper(stream, std::forward<Ts>(ts)...);
+	StringView views[sizeof...(Ts)] = { ts... };
+	return join_helper(ArrayRef<const StringView>(views));
 }
 } // namespace inner
 
@@ -241,11 +243,9 @@ private:
 
 // Helper template to avoid lots of nasty string temporary munging.
 template <typename... Ts>
-std::string join(Ts &&... ts)
+SPIRV_CROSS_ALWAYS_INLINE std::string join(Ts &&...ts)
 {
-	StringStream<> stream;
-	inner::join_helper(stream, std::forward<Ts>(ts)...);
-	return stream.str();
+	return inner::join_helper(inner::Stringifier<Ts>::stringify(ts)...);
 }
 
 inline std::string merge(const SmallVector<std::string> &list, const char *between = ", ")
